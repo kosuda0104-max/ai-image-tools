@@ -19,13 +19,14 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const SITE_URL = process.env.GSC_SITE_URL || 'https://ai-image-tools.com/';
 const KEY_FILE = process.env.GSC_SA_KEY_FILE || './.gsc-sa.json';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const SCOPE = 'https://www.googleapis.com/auth/webmasters.readonly';
 
-main().catch((e) => {
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) main().catch((e) => {
   console.error('\n✗ エラー:', e.message);
   console.error('  セットアップ手順は docs/gsc-automation-setup.md を参照してください。');
   process.exit(1);
@@ -43,16 +44,11 @@ async function main() {
   const prevStart = new Date(prevEnd.getTime() - 27 * 86400000);
   const prevRange = { startDate: ymd(prevStart), endDate: ymd(prevEnd) };
 
-  const [byQuery, byPage, prevByQuery] = await Promise.all([
-    query(token, { ...range, dimensions: ['query'], rowLimit: 250 }),
-    query(token, { ...range, dimensions: ['page'], rowLimit: 100 }),
-    query(token, { ...prevRange, dimensions: ['query'], rowLimit: 250 }),
-  ]);
-
-  const cur = summarize(byQuery);
-  const prev = summarize(prevByQuery);
-  const totals = { clicks: cur.clicks, impressions: cur.impressions };
-  const avgPos = cur.avgPos;
+  const { byQuery, byPage, totals, prev } = await collectSearchMetrics(
+    (body) => query(token, body),
+    range,
+    prevRange,
+  );
 
   // 🎯 あと一押し: 順位8〜20位 × 表示あり（1ページ目に近い＝伸ばしやすい）
   const striking = byQuery
@@ -75,7 +71,8 @@ async function main() {
     .sort((a, b) => b.impressions - a.impressions)
     .slice(0, 20);
 
-  const md = buildMarkdown({ SITE_URL, range, prevRange, prev, totals, avgPos, striking, pageStriking, noClick, topQueries, topPages });
+  const noClickPages = findPageOpportunities(byPage);
+  const md = buildMarkdown({ SITE_URL, range, prevRange, prev, totals, striking, pageStriking, noClick, noClickPages, topQueries, topPages });
 
   const outDir = path.join(process.cwd(), 'docs', 'seo-reports');
   fs.mkdirSync(outDir, { recursive: true });
@@ -115,14 +112,19 @@ async function sendEmailIfConfigured(md, range) {
   }
 }
 
-function buildMarkdown({ SITE_URL, range, prevRange, prev, totals, avgPos, striking, pageStriking, noClick, topQueries, topPages }) {
-  const ctr = totals.impressions ? (totals.clicks / totals.impressions) * 100 : 0;
+export function buildMarkdown({ SITE_URL, range, prevRange, prev, totals, striking, pageStriking, noClick, noClickPages, topQueries, topPages }) {
+  const ctr = totals?.impressions ? (totals.clicks / totals.impressions) * 100 : 0;
   const L = [];
   L.push(`# GSC週次レポート（${range.startDate} 〜 ${range.endDate}）`);
   L.push(`プロパティ: ${SITE_URL}\n`);
-  L.push('## サマリ');
-  L.push(`- クリック: **${totals.clicks}** / 表示: **${totals.impressions}** / CTR: **${ctr.toFixed(1)}%** / 平均順位: **${avgPos.toFixed(1)}**`);
-  L.push(buildDeltaSection({ totals, avgPos, prev, prevRange }));
+  L.push('## サマリ（プロパティ全体・ウェブ検索）');
+  if (totals) {
+    L.push(`- クリック: **${totals.clicks}** / 表示: **${totals.impressions}** / CTR: **${ctr.toFixed(1)}%** / 平均順位: **${totals.position.toFixed(1)}**`);
+  } else {
+    L.push('プロパティ集計のデータなし（未確定または集計行なし）。');
+  }
+  L.push('> 下の内訳は上位行のみ。匿名化クエリの除外やページ単位の集計により、プロパティ集計とは一致しない場合があります。');
+  L.push(buildDeltaSection({ totals, prev, prevRange }));
 
   L.push('\n## 🎯 あと一押し（クエリ単位・順位8〜20位・表示あり）');
   L.push('> ここに被リンク・内部リンク・タイトル微調整を集中させると、最短でクリックが増える。');
@@ -135,6 +137,10 @@ function buildMarkdown({ SITE_URL, range, prevRange, prev, totals, avgPos, strik
   L.push('\n## 👀 表示は多いがクリック0（タイトル/説明の改善余地）');
   L.push(table(['クエリ', '表示', '順位'], noClick.map((r) => [r.keys[0], r.impressions, r.position.toFixed(1)])));
 
+  L.push('\n## 優先候補ページ（表示10以上・クリック0・平均順位4〜20位）');
+  L.push('> 検索意図とタイトル・説明・導線が合っているかをページ単位で確認。');
+  L.push(table(['ページ', '表示', '平均順位'], noClickPages.map((r) => [shortUrl(r.keys[0]), r.impressions, r.position.toFixed(1)])));
+
   L.push('\n## 上位クエリ（表示順）');
   L.push(table(['クエリ', '表示', 'クリック', '順位'], topQueries.map((r) => [r.keys[0], r.impressions, r.clicks, r.position.toFixed(1)])));
 
@@ -146,16 +152,24 @@ function buildMarkdown({ SITE_URL, range, prevRange, prev, totals, avgPos, strik
   return L.join('\n');
 }
 
-// クエリ行配列 → 合計クリック/表示と表示加重の平均順位
-function summarize(rows) {
-  const t = rows.reduce(
-    (a, r) => ({ clicks: a.clicks + r.clicks, impressions: a.impressions + r.impressions }),
-    { clicks: 0, impressions: 0 },
-  );
-  const avgPos = rows.length
-    ? rows.reduce((s, r) => s + r.position * r.impressions, 0) / (t.impressions || 1)
-    : 0;
-  return { clicks: t.clicks, impressions: t.impressions, avgPos };
+// クエリ内訳は匿名化・上位行制限の影響を受けるので、全体値に使わない。
+export async function collectSearchMetrics(request, range, prevRange) {
+  const web = { type: 'web', dataState: 'final' };
+  const property = { ...web, aggregationType: 'byProperty', rowLimit: 1 };
+  const [current, previous, byQuery, byPage] = await Promise.all([
+    request({ ...range, ...property }),
+    request({ ...prevRange, ...property }),
+    request({ ...range, ...web, dimensions: ['query'], rowLimit: 250 }),
+    request({ ...range, ...web, dimensions: ['page'], rowLimit: 100 }),
+  ]);
+  return { totals: current[0] ?? null, prev: previous[0] ?? null, byQuery, byPage };
+}
+
+export function findPageOpportunities(rows) {
+  return rows
+    .filter((r) => r.clicks === 0 && r.impressions >= 10 && r.position >= 4 && r.position <= 20)
+    .sort((a, b) => b.impressions - a.impressions || a.position - b.position)
+    .slice(0, 10);
 }
 
 function deltaInt(n) {
@@ -168,20 +182,20 @@ function deltaPos(d) {
   return `${d > 0 ? '+' : ''}${d.toFixed(1)} ${d < 0 ? '改善' : '悪化'}`;
 }
 
-function buildDeltaSection({ totals, avgPos, prev, prevRange }) {
-  const L = ['\n## 前週比（直近28日 vs その前の28日）'];
-  if (!prev || prev.impressions === 0) {
-    L.push(`> 前期間（${prevRange.startDate}〜${prevRange.endDate}）は表示ゼロ＝比較対象なし。数値が動き出すとここに増減が出る。`);
+function buildDeltaSection({ totals, prev, prevRange }) {
+  const L = ['\n## 前期間比（直近28日 vs その前の28日）'];
+  if (!totals || !prev || prev.impressions === 0) {
+    L.push(`> 前期間（${prevRange.startDate}〜${prevRange.endDate}）と今期間の比較に必要な集計データがありません。`);
     return L.join('\n');
   }
   const dC = totals.clicks - prev.clicks;
   const dI = totals.impressions - prev.impressions;
-  const dP = avgPos - prev.avgPos;
+  const dP = totals.position - prev.position;
   L.push(
-    `- クリック: **${totals.clicks}**（${deltaInt(dC)}） / 表示: **${totals.impressions}**（${deltaInt(dI)}） / 平均順位: **${avgPos.toFixed(1)}**（${deltaPos(dP)}）`,
+    `- クリック: **${totals.clicks}**（${deltaInt(dC)}） / 表示: **${totals.impressions}**（${deltaInt(dI)}） / 平均順位: **${totals.position.toFixed(1)}**（${deltaPos(dP)}）`,
   );
   L.push(
-    `- 前期間（${prevRange.startDate}〜${prevRange.endDate}）: クリック ${prev.clicks} / 表示 ${prev.impressions} / 平均順位 ${prev.avgPos.toFixed(1)}`,
+    `- 前期間（${prevRange.startDate}〜${prevRange.endDate}）: クリック ${prev.clicks} / 表示 ${prev.impressions} / 平均順位 ${prev.position.toFixed(1)}`,
   );
   if (dC === 0 && dI === 0 && Math.abs(dP) < 0.05) L.push('> 増減なし（前期間と同水準）。');
   return L.join('\n');
@@ -207,7 +221,7 @@ async function query(token, body) {
     body: JSON.stringify(body),
   });
   const json = await res.json();
-  if (json.error) throw new Error(`Search Console API: ${json.error.message || JSON.stringify(json.error)}`);
+  if (!res.ok || json.error) throw new Error(`Search Console API (${res.status}): ${json.error?.message || '取得に失敗しました'}`);
   return json.rows || [];
 }
 

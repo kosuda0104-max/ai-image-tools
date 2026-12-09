@@ -226,6 +226,14 @@ export default function CsvEncodingFixTool({ locale }: Props) {
       faqTitle={localize(locale, "よくある質問", "FAQ", "常見問題")}
       faqs={[
         {
+          question: localize(locale, "自動で読み込んでも文字化けするときは？", "What if automatic decoding still looks garbled?", "自動讀取後仍然亂碼怎麼辦？"),
+          answer: localize(locale, "自動はBOMがない場合にUTF-8で読み込みます。古い日本語版のExcelやWindowsから出力したCSVなら、元の文字コードにShift-JISを選んで再変換し、プレビューで日本語を確認してください。", "Without a BOM, Auto assumes UTF-8. If your CSV was exported by older Japanese software, select Shift-JIS and check the preview before saving. Use Big5 only if it matches your original file.", "沒有 BOM 時會預設以 UTF-8 讀取。舊版繁體中文系統匯出的檔案可選 Big5；日文 CSV 可選 Shift-JIS。請先確認預覽再儲存。"),
+        },
+        {
+          question: localize(locale, "Excelで郵便番号や商品コードの先頭の0が消えるときは？", "Why does Excel remove leading zeros from codes?", "為什麼 Excel 會移除代碼開頭的 0？"),
+          answer: localize(locale, "先頭の0が消えるのは文字化けではなく、Excelが列を数値として開いたためです。Excelの「データ」→「テキストまたはCSVから」で取り込み、対象の列をテキスト型に指定してください。", "This is Excel interpreting the column as numbers, not an encoding issue. Import the CSV via Data → From Text/CSV and set the affected columns to Text before loading.", "這是 Excel 把欄位視為數字，與編碼無關。請用「資料」→「從文字/CSV」匯入，並在載入前將該欄設為文字格式。"),
+        },
+        {
           question: localize(locale, "Shift-JISから変換できますか？", "Can it read Shift-JIS?", "可以轉換 Big5 CSV 嗎？"),
           answer: localize(locale, "はい。元の文字コードでShift-JISを選ぶと、日本語CSVを読み直してUTF-8へ変換できます。", "Yes. Choose Shift-JIS as the source encoding, then export as UTF-8 with BOM.", "可以。請在原始文字編碼選擇 Big5，再輸出為含 BOM 的 UTF-8。"),
         },

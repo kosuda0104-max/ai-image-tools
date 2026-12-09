@@ -27,6 +27,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Verify report aggregation
+        run: node --test scripts/tests/gsc-weekly-report.node.mjs
       - name: Run GSC weekly report
         env:
           GSC_OAUTH_CLIENT_ID: ${{ secrets.GSC_OAUTH_CLIENT_ID }}
