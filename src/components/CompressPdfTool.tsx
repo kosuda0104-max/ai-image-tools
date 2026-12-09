@@ -6,6 +6,7 @@ import ToolPageLayout from "@/components/ToolPageLayout";
 import FileDropzone from "@/components/FileDropzone";
 import PrimaryButton from "@/components/PrimaryButton";
 import StatusMessage from "@/components/StatusMessage";
+import { usePendingFiles } from "@/src/lib/use-pending-files";
 
 type Locale = "ja" | "en";
 
@@ -347,6 +348,10 @@ export default function CompressPdfTool({ locale }: Props) {
       setIsProcessing(false);
     }
   };
+
+  usePendingFiles((files) => {
+    if (files.length === 1) void handleFileSelect(files[0]);
+  }, "compress-pdf");
 
   const handleInputChange = (event: ChangeEvent<HTMLInputElement>) => {
     const nextFile = event.target.files?.[0] ?? null;

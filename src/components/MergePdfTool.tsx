@@ -2,6 +2,8 @@
 
 import { ChangeEvent, useMemo, useState } from "react";
 import { PDFDocument } from "pdf-lib";
+import { useRouter } from "next/navigation";
+import { setPendingFiles } from "@/src/lib/pending-files";
 import ToolPageLayout from "@/components/ToolPageLayout";
 import PrimaryButton from "@/components/PrimaryButton";
 import StatusMessage from "@/components/StatusMessage";
@@ -179,6 +181,7 @@ const content: Record<Locale, ToolContent> = {
 
 export default function MergePdfTool({ locale }: Props) {
   const { page, ui } = content[locale];
+  const router = useRouter();
 
   const [files, setFiles] = useState<File[]>([]);
   const [message, setMessage] = useState("");
@@ -226,6 +229,7 @@ export default function MergePdfTool({ locale }: Props) {
 
     try {
       setIsProcessing(true);
+      setMergedBlob(null);
       setMessage(ui.loadingStatus);
 
       const mergedPdf = await PDFDocument.create();
@@ -260,6 +264,12 @@ export default function MergePdfTool({ locale }: Props) {
     link.download = "merged.pdf";
     link.click();
     URL.revokeObjectURL(url);
+  };
+
+  const handleCompressNext = () => {
+    if (!mergedBlob || isProcessing) return;
+    setPendingFiles([new File([mergedBlob], "merged.pdf", { type: "application/pdf" })], "compress-pdf");
+    router.push(locale === "ja" ? "/tools/compress-pdf" : "/en/tools/compress-pdf");
   };
 
   const handleReset = () => {
@@ -338,6 +348,23 @@ export default function MergePdfTool({ locale }: Props) {
             {ui.resetButton}
           </button>
         </div>
+
+        {mergedBlob && !isProcessing && (
+          <div className="space-y-2 rounded-xl border border-teal-200 bg-teal-50 p-4">
+            <p className="text-sm text-gray-700">
+              {locale === "ja"
+                ? "添付や提出の前に容量を減らしたいときは、結合したPDFをそのまま圧縮できます。圧縮版では文字選択やリンクが保持されないので、必要なら結合版も保存してください。"
+                : "If the merged PDF is too large to send, take it straight to the compressor. Save the merged original if you need selectable text or links; the compressed copy does not preserve them."}
+            </p>
+            <button
+              type="button"
+              onClick={handleCompressNext}
+              className="rounded-lg border border-teal-600 px-4 py-2 text-sm font-medium text-teal-800 transition hover:bg-white"
+            >
+              {locale === "ja" ? "結合したPDFを圧縮へ" : "Continue to Compress PDF"}
+            </button>
+          </div>
+        )}
 
         {message && <StatusMessage status={message} />}
       </div>
