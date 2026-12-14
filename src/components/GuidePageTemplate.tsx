@@ -1,3 +1,4 @@
+import Link from "next/link";
 import StaticContentPage from "@/src/components/StaticContentPage";
 import GuideRelatedTools from "@/src/components/GuideRelatedTools";
 import GuideRelatedGuides from "@/src/components/GuideRelatedGuides";
@@ -26,7 +27,20 @@ export default function GuidePageTemplate({ guide, locale }: Props) {
         title={guide.title}
         description={guide.description}
         sections={guide.sections}
-        hero={<GuideHero slug={guide.slug} />}
+        hero={
+          <>
+            {locale === "en" && guide.slug === "send-large-photos-by-email" ? (
+              <Link
+                href="/en/tools/image-compress"
+                prefetch={false}
+                className="mb-6 inline-flex rounded-xl bg-gray-900 px-5 py-3 text-sm font-semibold text-white hover:bg-gray-800"
+              >
+                Compress photos for email
+              </Link>
+            ) : null}
+            <GuideHero slug={guide.slug} />
+          </>
+        }
         adSlot={AD_SLOTS.guideInArticle}
         sources={guide.sources}
       />

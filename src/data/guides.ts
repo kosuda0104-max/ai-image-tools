@@ -3218,23 +3218,25 @@ const enGuides: GuideEntry[] = [
   },
   {
     slug: "send-large-photos-by-email",
-    title: "How to email photos that are too large to send",
+    title: "How to Email Large Photos: Gmail’s 25 MB Limit",
     description:
-      "\"Attachment exceeds the size limit.\" If your photos are too heavy to email, shrinking them is the simplest fix. Here are the size limits to know and how to reduce photos without visibly losing quality.",
+      "Photos too large for Gmail? Check the 25 MB total attachment limit, resize or compress them in your browser, and know when to send a Drive link instead.",
     cardDescription:
       "Practical steps to get oversized photos under email attachment limits while keeping them sharp.",
+    updatedAt: "2026-12-14",
+    sources: [{ label: "Gmail Help: Send attachments with your Gmail message", href: "https://support.google.com/mail/answer/6584?hl=en" }],
     sections: [
       {
-        title: "Know the attachment limits",
+        title: "Check the total size against Gmail’s 25 MB limit",
         paragraphs: [
-          "Most mail services cap attachments around 20–25 MB total (Gmail and Outlook allow 25 MB). The recipient's server may enforce a smaller cap, so staying under roughly 10 MB total is the safe practice for business mail.",
-          "Modern phone photos run 3–8 MB each, so a handful of attachments hits the ceiling fast. That is why one photo sends fine but three get rejected.",
+          "Personal Gmail allows 25 MB of attachments in total, not 25 MB for each photo. Work or school accounts can have different limits, and the recipient’s mail server can reject attachments at a lower size.",
+          "For example, four 8 MB photos total 32 MB and exceed the personal Gmail limit. If your edited copies are 4 MB each, the 16 MB total is below Gmail’s limit. Check the actual sizes before attaching; those example sizes are not a compression guarantee.",
         ],
       },
       {
         title: "Option 1: Compress the images",
         paragraphs: [
-          "The easiest fix is compression — slightly lowering photo quality to cut file size. For photographs, compressing to around 80% quality is usually invisible to the eye and can halve the file size or better.",
+          "For photos that only need to be viewed on a screen, resize copies first if the dimensions are larger than necessary. Then compress as needed, compare the preview with the originals, and check that details such as text remain readable. Savings depend on the image and settings.",
           "Our image compressor lets you adjust strength with a slider while comparing before/after previews and sizes. Everything is processed in your browser, so private photos never leave your device.",
         ],
       },
@@ -3262,7 +3264,7 @@ const enGuides: GuideEntry[] = [
       {
         title: "For very large files, share a link instead",
         paragraphs: [
-          "For tens of megabytes or large photo sets, upload to Google Drive or OneDrive and email the link. Gmail even suggests this automatically when you exceed the limit.",
+          "If the photos still exceed the limit, or the recipient needs full-resolution originals, use a sharing link if your organization allows it. When attachments exceed the limit, Gmail adds a Google Drive link instead. Check the recipient’s permissions before sending.",
           "Some organizations block external links, though — in those cases, shrinking and attaching remains the dependable approach.",
         ],
       },
