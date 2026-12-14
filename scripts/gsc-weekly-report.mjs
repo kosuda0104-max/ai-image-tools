@@ -20,6 +20,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { previous28Days, renderMobileEmail } from './gsc-mobile-email.mjs';
 
 const SITE_URL = process.env.GSC_SITE_URL || 'https://ai-image-tools.com/';
 const KEY_FILE = process.env.GSC_SA_KEY_FILE || './.gsc-sa.json';
@@ -40,9 +41,7 @@ async function main() {
   const range = { startDate: ymd(start), endDate: ymd(end) };
 
   // 前週比用に「その前の28日」窓（直近窓の直前）も取得する
-  const prevEnd = new Date(start.getTime() - 86400000);
-  const prevStart = new Date(prevEnd.getTime() - 27 * 86400000);
-  const prevRange = { startDate: ymd(prevStart), endDate: ymd(prevEnd) };
+  const prevRange = previous28Days(range);
 
   const { byQuery, byPage, totals, prev } = await collectSearchMetrics(
     (body) => query(token, body),
@@ -81,18 +80,21 @@ async function main() {
   console.log(md);
   console.log(`\n✓ 保存: ${path.relative(process.cwd(), outFile)}`);
 
-  await sendEmailIfConfigured(md, range);
+  const html = renderMobileEmail({
+    site: 'Filewisp', range, prevRange,
+    totals: totals, prev: prev, pages: byPage,
+    archiveUrl: 'https://github.com/kosuda0104-max/ai-image-tools/tree/main/docs/seo-reports',
+  });
+  await sendEmailIfConfigured(md, html, range);
 }
 
 // RESEND_API_KEY と GSC_REPORT_EMAIL が設定されていればレポートをメール送信する。
 // from は GSC_REPORT_FROM（未設定なら onboarding@resend.dev = ドメイン認証不要・自分宛なら届く）。
-async function sendEmailIfConfigured(md, range) {
+async function sendEmailIfConfigured(md, html, range) {
   const key = process.env.RESEND_API_KEY;
   const to = process.env.GSC_REPORT_EMAIL;
   if (!key || !to) return;
   const from = process.env.GSC_REPORT_FROM || 'GSC Report <onboarding@resend.dev>';
-  const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const html = `<pre style="font-family:ui-monospace,monospace;white-space:pre-wrap;font-size:13px;line-height:1.6">${esc(md)}</pre>`;
   try {
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
