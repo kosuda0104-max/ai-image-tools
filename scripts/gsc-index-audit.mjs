@@ -11,6 +11,17 @@ const INSPECTION_URL = 'https://searchconsole.googleapis.com/v1/urlInspection/in
 const SCOPE = 'https://www.googleapis.com/auth/webmasters.readonly';
 const SOURCE_FILE = path.join(process.cwd(), 'docs', 'index-request-secretary.md');
 const DRY_RUN = process.argv.includes('--dry-run');
+const PRIORITY_ONLY = process.argv.includes('--priority-only');
+const PRIORITY_PATHS = [
+  "/guides/excel-csv-keep-leading-zeros",
+  "/tools/csv-to-excel-text",
+  "/tools/csv-encoding-fix",
+  "/en/tools/parquet-viewer",
+  "/tools/aws-cost-explorer-to-excel",
+  "/tools/azure-monitor-logs-to-excel",
+  "/zh-tw/tools/azure-monitor-logs-to-excel",
+  "/tools/sns-caption-organizer"
+];
 const APPLY_RESULTS = process.env.GSC_INDEX_AUDIT_APPLY === '1';
 
 main().catch((error) => {
@@ -19,7 +30,9 @@ main().catch((error) => {
 });
 
 async function main() {
-  const urls = readPendingUrls();
+  const urls = PRIORITY_ONLY
+    ? PRIORITY_PATHS.map((pathname) => new URL(pathname, 'https://ai-image-tools.com/').href)
+    : readPendingUrls();
   console.log(`Pending URLs: ${urls.length}`);
 
   if (DRY_RUN) {
@@ -27,8 +40,11 @@ async function main() {
     return;
   }
 
+  if (PRIORITY_ONLY && SITE_URL !== 'https://ai-image-tools.com/' && SITE_URL !== 'sc-domain:ai-image-tools.com') {
+    throw new Error('Priority audit is restricted to the Filewisp apex property');
+  }
   const token = await getAccessToken();
-  const results = await mapWithConcurrency(urls, 5, async (url, index) => {
+  const results = await mapWithConcurrency(urls, PRIORITY_ONLY ? 2 : 5, async (url, index) => {
     process.stdout.write(`[${index + 1}/${urls.length}] ${url} ... `);
     try {
       const inspection = await inspectUrl(token, url);
@@ -45,11 +61,11 @@ async function main() {
   const report = buildReport(date, results);
   const outDir = path.join(process.cwd(), 'docs', 'seo-reports');
   fs.mkdirSync(outDir, { recursive: true });
-  const outFile = path.join(outDir, `index-audit-${date}.md`);
+  const outFile = path.join(outDir, `index-audit-${PRIORITY_ONLY ? 'priority-' : ''}${date}.md`);
   fs.writeFileSync(outFile, report);
   console.log(`\nSaved: ${path.relative(process.cwd(), outFile)}`);
 
-  if (APPLY_RESULTS) {
+  if (APPLY_RESULTS && !PRIORITY_ONLY) {
     applyResultsToSecretary(date, results);
     console.log(`Updated: ${path.relative(process.cwd(), SOURCE_FILE)}`);
   }
